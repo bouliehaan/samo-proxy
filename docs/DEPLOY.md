@@ -38,6 +38,27 @@ ssh samo-box "cat ~/.cloudflared/<uuid>.json" \
   | ssh edge-box "install -m 600 /dev/stdin ~/samo-proxy/cloudflared/<uuid>.json"
 ```
 
+## Where the connector looks for them
+
+`config.yml` and the credentials JSON have to be on an **absolute** path that
+the compose file knows about, because a relative bind resolves against
+Compose's own cache directory under `-f oci://...` rather than your working
+directory. The default is `/etc/samo-proxy/cloudflared`; keeping them in the
+project directory instead — which needs no root — means saying so:
+
+```bash
+echo "SAMOPROXY_TUNNEL_DIR=$PWD/cloudflared" >> .env
+```
+
+Get this wrong and nothing complains: Docker creates the missing bind source as
+an empty directory, and the only symptom is cloudflared looping on
+`open /etc/cloudflared/config.yml: no such file or directory`. To check before
+bringing it up, ask Compose where the mount actually points:
+
+```bash
+docker compose config | grep -A2 'target: /etc/cloudflared'
+```
+
 ## The uid the connector runs as
 
 cloudflared reads those mode-600 credentials, and the image's default user
