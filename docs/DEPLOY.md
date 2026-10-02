@@ -52,7 +52,8 @@ echo "SAMOPROXY_TUNNEL_DIR=$PWD/cloudflared" >> .env
 
 Get this wrong and nothing complains: Docker creates the missing bind source as
 an empty directory, and the only symptom is cloudflared looping on
-`open /etc/cloudflared/config.yml: no such file or directory`. To check before
+`"cloudflared tunnel run" requires the ID or name of the tunnel to run`, which
+is what it says when it finds neither a config there nor a token. To check before
 bringing it up, ask Compose where the mount actually points:
 
 ```bash

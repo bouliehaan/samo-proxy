@@ -26,28 +26,34 @@ without breaking anything.
 
 ## Install
 
-On the edge box — a Linux host with Docker that is **not** behind the VPN.
+On a Linux box with Docker (if not: `curl -fsSL https://get.docker.com | sudo
+sh`). With no VPN in the picture that can be the samo-server machine itself;
+with one, it is a box that is **not** behind it.
+
+The one thing it needs from you is a Cloudflare tunnel, and Cloudflare's
+dashboard makes one in a minute: **Zero Trust → Networks → Tunnels → Create a
+tunnel → Cloudflared**, name it, and copy the token out of the install command
+it shows you (the long string after `--token`). Under **Public hostnames**, add
+your hostname with service **HTTP** and URL **localhost:6767**. Then:
 
 ```bash
-docker compose -f oci://ghcr.io/bouliehaan/samo-proxy:compose up -d
+sudo SAMOPROXY_TUNNEL_TOKEN=<the token> docker compose -f oci://ghcr.io/bouliehaan/samo-proxy:compose up -d -y
 ```
 
 It finds samo-server on the LAN by itself, the same way the Android and desktop
 clients do, so there is no address to set. If your server is somewhere a
-broadcast cannot describe, say so on the same line:
+broadcast cannot describe, say so on the same line with
+`SAMOPROXY_ORIGIN=http://192.168.1.10:6969`. Updating is the same line with
+`--pull always` on the end.
+
+**Already running a locally-managed tunnel** — a `config.yml` plus a
+credentials JSON rather than a token? Leave the token out and put those two
+files in `/etc/samo-proxy/cloudflared/`, or point `SAMOPROXY_TUNNEL_DIR` at
+wherever you keep them; cloudflared finds the config there by itself:
 
 ```bash
-SAMOPROXY_ORIGIN=http://192.168.1.10:6969 docker compose -f oci://ghcr.io/bouliehaan/samo-proxy:compose up -d
-```
-
-The tunnel is the one thing that needs files of its own, because a tunnel id and
-its credentials are deployment identity rather than configuration. Put
-`config.yml` and the credentials JSON in `/etc/samo-proxy/cloudflared/` before
-bringing it up, or point `SAMOPROXY_TUNNEL_DIR` at wherever you keep them:
-
-```bash
-SAMOPROXY_TUNNEL_DIR=/opt/samo-proxy/cloudflared \
-  docker compose -f oci://ghcr.io/bouliehaan/samo-proxy:compose up -d
+sudo SAMOPROXY_TUNNEL_DIR=/opt/samo-proxy/cloudflared \
+  docker compose -f oci://ghcr.io/bouliehaan/samo-proxy:compose up -d -y
 ```
 
 It has to be an absolute path. Moving an existing tunnel across without
@@ -87,6 +93,7 @@ Every default is correct for the topology above. In practice only
 | `SAMOPROXY_CACHE_MAX_MB` | `16384` | LRU eviction above this |
 | `SAMOPROXY_COMPRESS_MIN_BYTES` | `1024` | Below this, gzip costs more than it saves |
 | `SAMOPROXY_FFMPEG` | `ffmpeg` | |
+| `SAMOPROXY_TUNNEL_TOKEN` | *(unset)* | A dashboard tunnel's token. Unset, cloudflared uses the `config.yml` in `SAMOPROXY_TUNNEL_DIR` |
 | `SAMOPROXY_EGRESS_TOKEN` | *(unset)* | Shared secret. **Setting it is what turns egress on.** |
 | `SAMOPROXY_EGRESS_ADDR` | `0.0.0.0:6768` when a token is set | Egress listener |
 | `SAMOPROXY_EGRESS_ALLOW_HOSTS` | Deezer image CDN only | Closed list; exact host or `.suffix` |
