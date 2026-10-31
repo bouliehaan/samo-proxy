@@ -23,18 +23,18 @@ bytes cross the internet rather than a LAN.
        Cloudflare edge
               │  the tunnel: mutually authenticated with the tunnel credentials
   ┌───────────┴──────────────┐
-  │  CLOUD SERVER — no VPN   │   cloudflared + samo-proxy
-  │  192.168.1.12            │   gzip · artwork sizing · FLAC→Opus · cache
+  │  EDGE BOX                │   cloudflared + samo-proxy
+  │                          │   gzip · artwork sizing · FLAC→Opus · cache
   └──┬────────────────────┬──┘
-     │ compose bridge     │ LAN, TLS verified via originServerName
+     │ compose bridge     │ LAN
      │ (never a wire)     │
   samo-proxy:6767         │
      │                    │
-     │ LAN, plain HTTP    │
+     │ LAN                │
   ┌──┴────────────────────┴──┐
-  │  SAMO BOX — ProtonVPN    │   samo-server :6969   ← samo.example.com
-  │  192.168.1.10            │   nginx :443 → :8096  ← tv.example.com
-  └──────────────────────────┘       (Jellyfin, unchanged)
+  │  MEDIA BOX               │   samo-server :6969   ← samo.example.com
+  │                          │   Jellyfin            ← tv.example.com
+  └──────────────────────────┘
 ```
 
 The constrained link is the home **upload**, between the edge box and
