@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/bouliehaan/samo-proxy/internal/cache"
+	"github.com/bouliehaan/samo-proxy/internal/classify"
 	"github.com/bouliehaan/samo-proxy/internal/compress"
 	"github.com/bouliehaan/samo-proxy/internal/config"
 )
@@ -770,4 +771,181 @@ func TestProxiedEventStreamIsNotCompressed(t *testing.T) {
 	if body := recorder.Body.String(); body != ": connected\n\n" {
 		t.Errorf("body = %q, want the raw SSE comment", body)
 	}
+}
+
+// writeStubFFmpeg puts a shell script where ffmpeg would be, so the encode path
+// can be driven to success or failure without depending on a real ffmpeg.
+func writeStubFFmpeg(t *testing.T, script string) string {
+	t.Helper()
+	path := t.TempDir() + "/ffmpeg"
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+		t.Fatalf("write stub ffmpeg: %v", err)
+	}
+	return path
+}
+
+// losslessOrigin serves body as audio/flac and answers the revalidation probe.
+func losslessOrigin(t *testing.T, body []byte) *httptest.Server {
+	t.Helper()
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "audio/flac")
+		w.Header().Set("Last-Modified", "Mon, 01 Sep 2026 00:00:00 GMT")
+		if r.Header.Get("Range") == "bytes=0-0" {
+			w.Header().Set("Content-Range", "bytes 0-0/"+strconv.Itoa(len(body)))
+			w.WriteHeader(http.StatusPartialContent)
+			w.Write(body[:1])
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		w.Write(body)
+	}))
+	t.Cleanup(origin.Close)
+	return origin
+}
+
+// assertOriginalServed checks a response is the untouched source, not an empty
+// 200 dressed up as Ogg.
+func assertOriginalServed(t *testing.T, recorder *httptest.ResponseRecorder, source []byte) {
+	t.Helper()
+	if recorder.Code != http.StatusOK {
+		t.Errorf("status = %d, want 200", recorder.Code)
+	}
+	if got := recorder.Header().Get("X-Samo-Proxy-Transcode"); got != "passthrough-fallback" {
+		t.Errorf("X-Samo-Proxy-Transcode = %q, want passthrough-fallback", got)
+	}
+	if got := recorder.Header().Get("Content-Type"); got != "audio/flac" {
+		t.Errorf("Content-Type = %q, want the origin's audio/flac", got)
+	}
+	if !bytes.Equal(recorder.Body.Bytes(), source) {
+		t.Errorf("body is %d bytes, want the origin's %d original bytes", recorder.Body.Len(), len(source))
+	}
+}
+
+// assertNothingCached checks that no committed entry exists in the cache dir.
+func assertNothingCached(t *testing.T, dir string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("read cache dir: %v", err)
+	}
+	for _, entry := range entries {
+		if strings.HasSuffix(entry.Name(), ".bin") {
+			t.Errorf("a failed encode left a cache entry behind: %s", entry.Name())
+		}
+	}
+}
+
+// The bug this guards: the 200 used to go out before ffmpeg had looked at the
+// input, so a file it rejected reached the listener as an empty body that the
+// player retried five times and gave up on. A track must play, even unencoded.
+func TestUndecodableLosslessFallsBackToTheOriginal(t *testing.T) {
+	source := []byte("not-really-flac: no fLaC header, just bytes the encoder rejects")
+	origin := losslessOrigin(t, source)
+
+	cfg := testConfig(t, origin.URL)
+	cfg.FFmpegPath = writeStubFFmpeg(t,
+		`echo "pipe:0: Invalid data found when processing input" >&2; exit 1`)
+	handler := newHandler(t, cfg)
+
+	// Twice: the second play must not find an empty entry the first one cached.
+	for attempt := 1; attempt <= 2; attempt++ {
+		request := httptest.NewRequest(http.MethodGet, "/api/v1/music/tracks/tr_1/stream?stream_token=tok", nil)
+		request.RemoteAddr = "127.0.0.1:1234"
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, request)
+
+		assertOriginalServed(t, recorder, source)
+	}
+	assertNothingCached(t, cfg.CacheDir)
+}
+
+// The same failure through a real ffmpeg: the second half of a FLAC, which is
+// what samo-server's old resume-position slicing handed out.
+func TestHeaderlessFLACThroughRealFFmpegFallsBack(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	flac := synthFLAC(t)
+	source := flac[len(flac)/2:]
+	origin := losslessOrigin(t, source)
+
+	cfg := testConfig(t, origin.URL)
+	handler := newHandler(t, cfg)
+
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/music/tracks/tr_1/stream?stream_token=tok", nil)
+	request.RemoteAddr = "127.0.0.1:1234"
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+
+	assertOriginalServed(t, recorder, source)
+	assertNothingCached(t, cfg.CacheDir)
+}
+
+// Holding the headers until the first encoded bytes must not change what a
+// working encode looks like: streamed, marked, and cached for next time.
+func TestGoodEncodeStillStreams(t *testing.T) {
+	source := []byte("lossless-source-bytes")
+	origin := losslessOrigin(t, source)
+
+	cfg := testConfig(t, origin.URL)
+	// "Encodes" by prefixing an Ogg capture pattern to whatever arrives.
+	cfg.FFmpegPath = writeStubFFmpeg(t, `printf OggS; cat`)
+	handler := newHandler(t, cfg)
+
+	const path = "/api/v1/music/tracks/tr_1/stream?stream_token=tok"
+	request := httptest.NewRequest(http.MethodGet, path, nil)
+	request.RemoteAddr = "127.0.0.1:1234"
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Errorf("status = %d, want 200", recorder.Code)
+	}
+	if got := recorder.Header().Get("X-Samo-Proxy-Transcode"); got != "opus@128k" {
+		t.Errorf("X-Samo-Proxy-Transcode = %q, want opus@128k", got)
+	}
+	if got := recorder.Header().Get("Content-Type"); got != "audio/ogg" {
+		t.Errorf("Content-Type = %q, want audio/ogg", got)
+	}
+	if got := recorder.Header().Get("Accept-Ranges"); got != "none" {
+		t.Errorf("Accept-Ranges = %q, want none on an in-progress encode", got)
+	}
+	if got, want := recorder.Body.String(), "OggS"+string(source); got != want {
+		t.Errorf("body = %q, want %q", got, want)
+	}
+
+	waitForCacheCommit(t, handler, path)
+}
+
+// A second listener following an encode that then fails gets the original too,
+// not the empty body it would have been handed before.
+func TestFollowerOfAFailedEncodeFallsBack(t *testing.T) {
+	source := []byte("original-lossless-bytes")
+	origin := losslessOrigin(t, source)
+
+	cfg := testConfig(t, origin.URL)
+	handler := newHandler(t, cfg)
+
+	const path = "/api/v1/music/tracks/tr_1/stream?stream_token=tok"
+	request := httptest.NewRequest(http.MethodGet, path, nil)
+	request.RemoteAddr = "127.0.0.1:1234"
+
+	// Stand in for somebody else's encode, in flight under this track's key.
+	key := cache.Key(request.URL.Path, classify.CacheKeyQuery(request.URL.Query()), handler.profile.String())
+	sink, started := handler.store.Begin(key, cache.Meta{ContentType: handler.profile.ContentType()})
+	if !started {
+		t.Fatal("Begin did not start an entry")
+	}
+	handler.store.Admit(request)
+
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		sink.Close(io.ErrUnexpectedEOF)
+	}()
+
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+
+	assertOriginalServed(t, recorder, source)
+	assertNothingCached(t, cfg.CacheDir)
 }

@@ -359,7 +359,9 @@ func (h *Handler) serveAudio(w http.ResponseWriter, r *http.Request) {
 	// starting a second ffmpeg over the same file.
 	if reader, meta, ok := h.store.Follow(r, key); ok {
 		defer reader.Close()
-		h.streamEncoded(w, reader, meta.ContentType)
+		if !h.streamEncoded(w, reader, meta.ContentType) {
+			h.passthroughFallback(w, r)
+		}
 		return
 	}
 
@@ -424,7 +426,9 @@ func (h *Handler) encodeAndStream(w http.ResponseWriter, r *http.Request, key st
 		originResponse.Body.Close()
 		if reader, followMeta, ok := h.store.Follow(r, key); ok {
 			defer reader.Close()
-			h.streamEncoded(w, reader, followMeta.ContentType)
+			if !h.streamEncoded(w, reader, followMeta.ContentType) {
+				h.passthroughFallback(w, r)
+			}
 			return
 		}
 		h.proxy.ServeHTTP(w, r)
@@ -451,7 +455,13 @@ func (h *Handler) encodeAndStream(w http.ResponseWriter, r *http.Request, key st
 		defer cancel()
 		defer originResponse.Body.Close()
 
-		err := h.encoder.Run(ctx, originResponse.Body, sink, seekable)
+		out := &countingWriter{w: sink}
+		err := h.encoder.Run(ctx, originResponse.Body, out, seekable)
+		// A clean exit with nothing written is still nothing to play, and
+		// committing it would serve an empty track from cache forever.
+		if err == nil && out.n == 0 {
+			err = errors.New("ffmpeg produced no output")
+		}
 		if err != nil {
 			h.log.Error("transcode failed", "path", r.URL.Path, "error", err)
 		}
@@ -459,7 +469,33 @@ func (h *Handler) encodeAndStream(w http.ResponseWriter, r *http.Request, key st
 	}()
 
 	w.Header().Set("X-Samo-Proxy-Cache", "miss")
-	h.streamEncoded(w, reader, meta.ContentType)
+	if !h.streamEncoded(w, reader, meta.ContentType) {
+		h.passthroughFallback(w, r)
+	}
+}
+
+// passthroughFallback answers with the original file when the encode produced
+// nothing at all.
+//
+// The source body went to ffmpeg, so this is a fresh request through the
+// reverse proxy: the client gets exactly what samo-server would have sent it,
+// Range support included. An odd lossless file is worth its full size on the
+// wire; an empty 200 is a track that silently never plays.
+func (h *Handler) passthroughFallback(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("X-Samo-Proxy-Transcode", "passthrough-fallback")
+	h.proxy.ServeHTTP(w, r)
+}
+
+// countingWriter remembers how much of the encode reached the sink.
+type countingWriter struct {
+	w io.Writer
+	n int64
+}
+
+func (c *countingWriter) Write(p []byte) (int, error) {
+	n, err := c.w.Write(p)
+	c.n += int64(n)
+	return n, err
 }
 
 // streamEncoded writes an in-progress encode to the client.
@@ -468,7 +504,27 @@ func (h *Handler) encodeAndStream(w http.ResponseWriter, r *http.Request, key st
 // finishes. Accept-Ranges is explicitly "none" so a client does not try to seek
 // into a stream that cannot serve one — the next request for the same track
 // will find a complete entry and get proper ranges.
-func (h *Handler) streamEncoded(w http.ResponseWriter, reader io.Reader, contentType string) {
+//
+// Nothing is committed until the encode has produced its first bytes. ffmpeg
+// rejects an input it cannot decode before writing anything — a FLAC missing
+// its fLaC header is "Invalid data found when processing input" — and a 200
+// sent ahead of that is an empty body the player retries and gives up on. So
+// it reports false, having written nothing, when the encode ends without
+// output, and the caller answers some other way.
+func (h *Handler) streamEncoded(w http.ResponseWriter, reader io.Reader, contentType string) bool {
+	buffer := make([]byte, 64<<10)
+	var n int
+	var err error
+	for n == 0 && err == nil {
+		n, err = reader.Read(buffer)
+	}
+	if n == 0 {
+		// cache.ErrFailed is the usual reason: the producer closed the entry
+		// with an error before writing anything.
+		h.log.Warn("encode produced no output", "error", err)
+		return false
+	}
+
 	if contentType == "" {
 		contentType = h.profile.ContentType()
 	}
@@ -479,14 +535,12 @@ func (h *Handler) streamEncoded(w http.ResponseWriter, reader io.Reader, content
 	w.WriteHeader(http.StatusOK)
 
 	flusher, _ := w.(http.Flusher)
-	buffer := make([]byte, 64<<10)
 	for {
-		n, err := reader.Read(buffer)
 		if n > 0 {
 			if _, writeErr := w.Write(buffer[:n]); writeErr != nil {
 				// The client went away. The encode keeps running so the cache
 				// entry still completes.
-				return
+				return true
 			}
 			if flusher != nil {
 				flusher.Flush()
@@ -496,8 +550,9 @@ func (h *Handler) streamEncoded(w http.ResponseWriter, reader io.Reader, content
 			if !errors.Is(err, io.EOF) {
 				h.log.Warn("encoded stream ended early", "error", err)
 			}
-			return
+			return true
 		}
+		n, err = reader.Read(buffer)
 	}
 }
 

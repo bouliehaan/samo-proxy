@@ -42,6 +42,11 @@ type Meta struct {
 	CreatedAt          time.Time `json:"createdAt"`
 }
 
+// ErrFailed is what a reader sees, once it has caught up, when the producer
+// closed the entry with an error. A reader that gets it before any bytes knows
+// nothing usable was ever produced.
+var ErrFailed = errors.New("transcode failed")
+
 // Cache is a size-bounded directory of cached responses.
 type Cache struct {
 	dir      string
@@ -309,7 +314,7 @@ func (f *follower) Read(p []byte) (int, error) {
 
 		if available <= 0 {
 			if failed {
-				return 0, errors.New("transcode failed")
+				return 0, ErrFailed
 			}
 			if done {
 				return 0, io.EOF
