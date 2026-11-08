@@ -28,6 +28,11 @@ services:
     container_name: samo-proxy
     restart: unless-stopped
     network_mode: host
+    # A real PID 1 to reap children. Without it samo-proxy itself is PID 1, and
+    # it never waits on processes it did not start: the healthcheck's wget every
+    # 30s, and any ffmpeg whose parent went first, are left behind as zombies
+    # that pile up until the container restarts.
+    init: true
     environment:
       # Loopback: cloudflared is on the same host stack and reaches it here,
       # and nothing on the LAN can. The egress listener is the one thing that
