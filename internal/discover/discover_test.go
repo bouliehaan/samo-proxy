@@ -16,7 +16,7 @@ func TestBroadcastAddr(t *testing.T) {
 		cidr string
 		want string
 	}{
-		{"a /24", "192.168.1.10/24", "192.168.1.255"},
+		{"a /24", "192.168.20.50/24", "192.168.20.255"},
 		{"a /16", "172.22.0.5/16", "172.22.255.255"},
 		{"a /30", "10.0.0.1/30", "10.0.0.3"},
 		{"a single host", "10.0.0.7/32", "10.0.0.7"},
@@ -116,12 +116,12 @@ func TestFindHonoursContextCancellation(t *testing.T) {
 // handed on as an origin.
 func TestServerDecodesTheBroadcasterReply(t *testing.T) {
 	// Byte for byte what internal/discovery/broadcaster.go marshals.
-	raw := `{"Address":"http://192.168.1.10:6969","Id":"srv-abc","Name":"Samo Server"}`
+	raw := `{"Address":"http://192.168.20.50:6969","Id":"srv-abc","Name":"Samo Server"}`
 	var server Server
 	if err := json.Unmarshal([]byte(raw), &server); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	if server.Address != "http://192.168.1.10:6969" {
+	if server.Address != "http://192.168.20.50:6969" {
 		t.Fatalf("Address = %q", server.Address)
 	}
 	if server.ID != "srv-abc" {

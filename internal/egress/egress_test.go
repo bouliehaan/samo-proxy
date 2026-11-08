@@ -78,10 +78,10 @@ func TestDenyPrivateDestinations(t *testing.T) {
 	// the edge box also runs immich and nextcloud, so this check is what keeps
 	// the egress port from reaching them.
 	refused := []string{
-		"127.0.0.1:443", "10.1.2.3:443", "192.168.1.12:443", "172.16.5.5:443",
+		"127.0.0.1:443", "10.1.2.3:443", "192.168.20.60:443", "172.16.5.5:443",
 		"169.254.1.1:443", "0.0.0.0:443", "[::1]:443", "[fe80::1]:443",
 		"100.100.1.1:443", // CGNAT / Tailscale
-		"[::ffff:192.168.1.12]:443",
+		"[::ffff:192.168.20.60]:443",
 	}
 	for _, address := range refused {
 		if err := denyPrivateDestinations("tcp", address, nil); err == nil {

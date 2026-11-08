@@ -118,7 +118,7 @@ func (s *HostSet) String() string {
 // The allow-list is a list of names, and a name is resolved by DNS, which this
 // process does not control. Without this check an allow-listed name that
 // resolved — through a poisoned cache, a hostile resolver, or simply a
-// typo-squatted record — to 192.168.1.x would turn the egress port into a way
+// typo-squatted record — to 192.168.20.x would turn the egress port into a way
 // to reach the other services on this box: immich and nextcloud are both on
 // this LAN. Checking after resolution rather than before is what closes the
 // rebinding window, so this runs as the dialer's Control hook, which sees the

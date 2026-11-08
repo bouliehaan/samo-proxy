@@ -162,7 +162,7 @@ without breaking samo-server.
 Verify from the samo box itself:
 
 ```bash
-curl -x "http://samo:$TOKEN@192.168.1.12:6768" -o /dev/null -w '%{http_code}\n' \
+curl -x "http://samo:$TOKEN@192.168.20.60:6768" -o /dev/null -w '%{http_code}\n' \
   https://cdn-images.dzcdn.net/images/artist/8d13c0527064ba50cf0d0873f4f574dc/1000x1000-000000-80-0-0.jpg
 ```
 

@@ -27,7 +27,7 @@ type Config struct {
 	// that can reach us. See TrustedCIDRs.
 	Addr string
 
-	// Origin is the samo-server base URL on the LAN, e.g. http://192.168.1.10:6969.
+	// Origin is the samo-server base URL on the LAN, e.g. http://192.168.20.50:6969.
 	Origin *url.URL
 
 	// OriginDiscovered records that Origin came from a LAN broadcast rather
@@ -203,7 +203,7 @@ func resolveOrigin() (*url.URL, bool, error) {
 	if err != nil {
 		return nil, false, fmt.Errorf(
 			"could not find a samo-server on the LAN (%w). Set SAMOPROXY_ORIGIN to its "+
-				"address, e.g. http://192.168.1.10:6969. Discovery is a UDP broadcast, so "+
+				"address, e.g. http://192.168.20.50:6969. Discovery is a UDP broadcast, so "+
 				"it needs host networking or a process on the host — a container on Docker's "+
 				"default bridge cannot send one",
 			err,

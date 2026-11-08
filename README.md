@@ -43,7 +43,7 @@ sudo SAMOPROXY_TUNNEL_TOKEN=<the token> docker compose -f oci://ghcr.io/boulieha
 It finds samo-server on the LAN by itself, the same way the Android and desktop
 clients do, so there is no address to set. If your server is somewhere a
 broadcast cannot describe, say so on the same line with
-`SAMOPROXY_ORIGIN=http://192.168.1.10:6969`. Updating is the same line with
+`SAMOPROXY_ORIGIN=http://192.168.20.50:6969`. Updating is the same line with
 `--pull always` on the end.
 
 **Already running a locally-managed tunnel** — a `config.yml` plus a

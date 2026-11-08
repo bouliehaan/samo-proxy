@@ -5,7 +5,7 @@ import (
 )
 
 func TestParseCIDRsAcceptsNetworksAndBareAddresses(t *testing.T) {
-	networks, err := parseCIDRs("127.0.0.0/8, ::1/128, 192.168.1.11")
+	networks, err := parseCIDRs("127.0.0.0/8, ::1/128, 192.168.20.51")
 	if err != nil {
 		t.Fatalf("parseCIDRs: %v", err)
 	}
@@ -14,13 +14,13 @@ func TestParseCIDRsAcceptsNetworksAndBareAddresses(t *testing.T) {
 	}
 	cfg := &Config{TrustedCIDRs: networks}
 
-	trusted := []string{"127.0.0.1:5000", "[::1]:5000", "192.168.1.11:5000"}
+	trusted := []string{"127.0.0.1:5000", "[::1]:5000", "192.168.20.51:5000"}
 	for _, addr := range trusted {
 		if !cfg.TrustsAddr(addr) {
 			t.Errorf("TrustsAddr(%q) = false, want true", addr)
 		}
 	}
-	untrusted := []string{"203.0.113.9:5000", "192.168.1.12:5000", "10.0.0.1:5000"}
+	untrusted := []string{"203.0.113.9:5000", "192.168.20.60:5000", "10.0.0.1:5000"}
 	for _, addr := range untrusted {
 		if cfg.TrustsAddr(addr) {
 			t.Errorf("TrustsAddr(%q) = true, want false", addr)
@@ -57,7 +57,7 @@ func TestTrustsAddrHandlesAMissingPort(t *testing.T) {
 }
 
 func TestParseOriginNormalisesAndValidates(t *testing.T) {
-	origin, err := parseOrigin("http://192.168.1.10:6969/")
+	origin, err := parseOrigin("http://192.168.20.50:6969/")
 	if err != nil {
 		t.Fatalf("parseOrigin: %v", err)
 	}

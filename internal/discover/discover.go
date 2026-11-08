@@ -35,7 +35,7 @@ const (
 
 // Server is what a samo-server advertises about itself.
 type Server struct {
-	// Address is an absolute base URL, e.g. http://192.168.1.10:6969. The
+	// Address is an absolute base URL, e.g. http://192.168.20.50:6969. The
 	// server fills in the interface address it would reach the prober on, so
 	// this is usable from wherever the probe was sent.
 	Address string `json:"Address"`

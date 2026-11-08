@@ -43,7 +43,7 @@ ingress:
   # The upshot: this hop goes from encrypted-but-unauthenticated to genuinely
   # authenticated against the public Let's Encrypt chain.
   - hostname: tv.example.com
-    service: https://192.168.1.10:443
+    service: https://192.168.20.50:443
     originRequest:
       originServerName: samo.example.com
 

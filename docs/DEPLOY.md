@@ -6,7 +6,7 @@ to be true before it is worth deploying at all:
 
 ```bash
 ip route get 1.1.1.1                       # must not leave via a VPN interface
-curl -sI http://192.168.1.10:6969/health   # must reach samo-server on the LAN
+curl -sI http://192.168.20.50:6969/health   # must reach samo-server on the LAN
 ```
 
 ## The tunnel moves, it is not recreated
