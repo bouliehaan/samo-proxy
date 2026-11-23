@@ -21,7 +21,7 @@ COPY internal ./internal
 # Trimpath keeps build-host paths out of panics.
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/samo-proxy ./cmd/samo-proxy
 
-FROM alpine:3.21
+FROM alpine:3.24
 
 RUN apk add --no-cache ffmpeg ca-certificates tzdata wget \
     && adduser -D -u 10001 samoproxy
