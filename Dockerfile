@@ -4,7 +4,7 @@
 # reason this is a Go service rather than a Caddy config. The alpine ffmpeg
 # package carries libopus, which is the default encoder.
 
-FROM golang:1.26-alpine AS build
+FROM golang:1.27-alpine AS build
 
 WORKDIR /src
 

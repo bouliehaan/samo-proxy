@@ -26,7 +26,7 @@ jobs:
 
         steps:
             - name: Check out the tag being released
-              uses: actions/checkout@v4
+              uses: actions/checkout@v7
               with:
                   ref: ${{ github.event.inputs.ref || github.ref }}
 
@@ -34,21 +34,21 @@ jobs:
               id: version
               run: echo "value=${{ github.event.inputs.ref || github.ref_name }}" >> "$GITHUB_OUTPUT"
 
-            - uses: docker/setup-qemu-action@v3
-            - uses: docker/setup-buildx-action@v3
+            - uses: docker/setup-qemu-action@v4
+            - uses: docker/setup-buildx-action@v4
 
             - name: Log in to ghcr.io
-              uses: docker/login-action@v3
+              uses: docker/login-action@v4
               with:
                   registry: ghcr.io
                   username: ${{ github.actor }}
                   password: ${{ secrets.GITHUB_TOKEN }}
 
             # arm64 builds under emulation here — the Dockerfile's build stage is
-            # a plain `FROM golang:1.26-alpine` with no BUILDPLATFORM split. It is
+            # a plain `FROM golang:1.27-alpine` with no BUILDPLATFORM split. It is
             # a small CGO-free binary, so the emulated compile is tolerable.
             - name: Build and push
-              uses: docker/build-push-action@v6
+              uses: docker/build-push-action@v7
               with:
                   context: .
                   push: true
